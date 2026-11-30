@@ -84,6 +84,17 @@ npm run e2e:share           # shared facilitator canvases (two browsers)
 - `privacy.html` and `terms.html` are plain pages built alongside the canvas (see `vite.config.ts`), linked from the footer and the workshop join dialog. They are drafts written for Women Facilitating to review; they are not legal advice.
 - Analytics uses [Umami](https://umami.is) (Women Facilitating's site ID is built in): no cookies, no personal data, so no consent banner is needed. It never runs on localhost. Set `VITE_UMAMI_WEBSITE_ID=off` in Vercel to turn it off (for example on previews). It counts page views plus a few actions: `guide-next`, `guide-skipped`, `pdf-saved`, `backup-downloaded`, `backup-restored`, `workshop-joined`, `workshop-hosted`, `waitlist-shown`, `waitlist-joined`, `account-created` (new accounts), `account-signed-in` (returning), `updates-opt-in`, `learn-clicked` (with `from`: `learn-button` or `wordmark`). It never sends what people type, and query strings (like workshop codes) are excluded.
 
+## Sign-in emails (Mailtrap)
+
+Sign-in link emails use our own template, sent from our domain through Mailtrap by `api/send-link.js` (a Vercel function). Firebase still creates the link, so signing in works the same. Edit the wording in `api/_sign-in-email.js`. Until this is set up (and in local dev), the app falls back to Firebase's built-in email.
+
+1. In Mailtrap, Sending Domains > add `womenfacilitating.com`, and add the DNS records it shows (SPF, DKIM, DMARC) at the domain's DNS provider. Wait until it shows verified.
+2. Mailtrap > API Tokens > create a token with access to that domain.
+3. In Vercel, Project Settings > Environment Variables (Production), add the secrets `MAILTRAP_API_TOKEN` and `FIREBASE_SERVICE_ACCOUNT` (the same JSON as the cleanup), then redeploy.
+4. Optional: `MAIL_FROM` (default `noreply@womenfacilitating.com`), `MAIL_FROM_NAME` (default "Facilitation Design Canvas") and `MAIL_REPLY_TO` (an inbox replies go to).
+
+Each email can get 5 links an hour (counted in the database under `mailThrottle`, hashed; the daily cleanup clears old entries). Facilitator links are only sent to allowlisted emails, and links only return to this site.
+
 ## Waitlist (MailerLite)
 
 After someone finishes the guided steps or saves a PDF, a corner card asks "Want to uplevel your facilitation design skills?" with an email field and Join the waitlist. It shows once per device. Sign-ups go through `api/subscribe.js` (a Vercel function) into the MailerLite group **Canvas**. In Vercel, add the secret `MAILERLITE_API_KEY` (MailerLite > Integrations > API). Optionally set `MAILERLITE_GROUP_ID`; otherwise the group is found by name. For EU visitors, turn on double opt-in for API sign-ups in MailerLite.

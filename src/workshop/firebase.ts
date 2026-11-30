@@ -55,20 +55,45 @@ export class HostSignInError extends Error {
   name = 'HostSignInError';
 }
 
+/**
+ * Sends the sign-in link with our own email (api/send-link.js, through Mailtrap). When that is not set up
+ * (503), not deployed (404, e.g. local dev) or unreachable, Firebase's built-in email is used instead.
+ */
+async function sendLink(email: string, url: string): Promise<void> {
+  if (!useEmulator) {
+    let res: Response | null = null;
+    try {
+      res = await fetch('/api/send-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, url }),
+      });
+    } catch {
+      res = null;
+    }
+    if (res?.ok) return;
+    if (res && ![404, 405, 503].includes(res.status)) {
+      const msg = ((await res.json().catch(() => null)) as { error?: string } | null)?.error;
+      throw new HostSignInError(msg || 'Could not send the sign-in link right now. Please try again in a few minutes.');
+    }
+  }
+  await sendSignInLinkToEmail(fb().auth, email, { url, handleCodeInApp: true });
+}
+
 /** Emails a one-time sign-in link to an approved facilitator. */
 export async function sendHostLink(email: string): Promise<void> {
   const e = email.trim().toLowerCase();
   if (!isAllowedHostEmail(e)) {
     throw new HostSignInError('This email is not set up to host workshops. Contact Women Facilitating to be added.');
   }
-  await sendSignInLinkToEmail(fb().auth, e, { url: hostLinkUrl(), handleCodeInApp: true });
+  await sendLink(e, hostLinkUrl());
   setPendingHostEmail(e);
 }
 
 /** Emails a one-time sign-in link for a free account (anyone can have one). */
 export async function sendAccountLink(email: string): Promise<void> {
   const e = email.trim().toLowerCase();
-  await sendSignInLinkToEmail(fb().auth, e, { url: accountLinkUrl(), handleCodeInApp: true });
+  await sendLink(e, accountLinkUrl());
   setPendingHostEmail(e);
 }
 
