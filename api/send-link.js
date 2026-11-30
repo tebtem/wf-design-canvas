@@ -4,7 +4,7 @@
 // Settings (Vercel > Project > Environment Variables):
 //   MAILTRAP_API_TOKEN        required, a Mailtrap Email Sending API token (keep it a Secret)
 //   FIREBASE_SERVICE_ACCOUNT  required, the service account JSON (the same one the daily cleanup uses)
-//   MAIL_FROM                 optional, default noreply@womenfacilitating.com (must be on a verified Mailtrap domain)
+//   MAIL_FROM                 optional, default noreply@canvas.womenfacilitating.com (must be on a verified Mailtrap domain)
 //   MAIL_FROM_NAME            optional, default "Facilitation Design Canvas"
 //   MAIL_REPLY_TO             optional, an inbox people reach if they reply
 // Rate limit: 5 links per email per hour, kept in the Realtime Database (FIREBASE_DATABASE_URL or
@@ -118,7 +118,7 @@ export default async function handler(req, res) {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: {
-          email: process.env.MAIL_FROM || 'noreply@womenfacilitating.com',
+          email: process.env.MAIL_FROM || 'noreply@canvas.womenfacilitating.com',
           name: process.env.MAIL_FROM_NAME || 'Facilitation Design Canvas',
         },
         to: [{ email }],

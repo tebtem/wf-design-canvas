@@ -88,10 +88,10 @@ npm run e2e:share           # shared facilitator canvases (two browsers)
 
 Sign-in link emails use our own template, sent from our domain through Mailtrap by `api/send-link.js` (a Vercel function). Firebase still creates the sign-in codes, but the link goes straight to canvas.womenfacilitating.com (no firebaseapp.com page in between). Edit the wording in `api/_sign-in-email.js`. Until this is set up (and in local dev), the app falls back to Firebase's built-in email.
 
-1. In Mailtrap, Sending Domains > add `womenfacilitating.com`, and add the DNS records it shows (SPF, DKIM, DMARC) at the domain's DNS provider. Wait until it shows verified.
+1. In Mailtrap, Sending Domains > add the subdomain `canvas.womenfacilitating.com` (not the main domain, so the main domain's email setup is untouched), and add the DNS records it shows (SPF, DKIM, DMARC) at the DNS provider for womenfacilitating.com. They are all named under `canvas`, alongside the existing record that points the site to Vercel. Wait until it shows verified.
 2. Mailtrap > API Tokens > create a token with access to that domain.
 3. In Vercel, Project Settings > Environment Variables (Production), add the secrets `MAILTRAP_API_TOKEN` and `FIREBASE_SERVICE_ACCOUNT` (the same JSON as the cleanup), then redeploy.
-4. Optional: `MAIL_FROM` (default `noreply@womenfacilitating.com`), `MAIL_FROM_NAME` (default "Facilitation Design Canvas") and `MAIL_REPLY_TO` (an inbox replies go to).
+4. Optional: `MAIL_FROM` (default `noreply@canvas.womenfacilitating.com`), `MAIL_FROM_NAME` (default "Facilitation Design Canvas") and `MAIL_REPLY_TO` (an inbox replies go to).
 
 Each email can get 5 links an hour (counted in the database under `mailThrottle`, hashed; the daily cleanup clears old entries). Facilitator links are only sent to allowlisted emails, and links only return to this site.
 
