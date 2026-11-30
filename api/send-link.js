@@ -1,5 +1,5 @@
 // Vercel function: emails a sign-in link with our own template, sent through Mailtrap.
-// Firebase creates the link (so signing in works exactly as before); Mailtrap delivers it.
+// Firebase creates the sign-in codes; the emailed link goes straight to our site; Mailtrap delivers it.
 // If this is not set up, it answers 503 and the app falls back to Firebase's built-in email.
 // Settings (Vercel > Project > Environment Variables):
 //   MAILTRAP_API_TOKEN        required, a Mailtrap Email Sending API token (keep it a Secret)
@@ -59,6 +59,19 @@ async function underLimit(app, email) {
   return committed;
 }
 
+/**
+ * Firebase's link goes to its own page (<project>.firebaseapp.com/__/auth/action), which then redirects
+ * to our site with the same codes. Linking straight to our site skips that page; the app reads the codes
+ * from its own address either way. Falls back to Firebase's link if it ever lacks what the app needs.
+ */
+export function directLink(firebaseLink, continueUrl) {
+  const src = new URL(firebaseLink).searchParams;
+  if (src.get('mode') !== 'signIn' || !src.get('oobCode') || !src.get('apiKey')) return firebaseLink;
+  const out = new URL(continueUrl);
+  for (const k of ['apiKey', 'oobCode', 'mode', 'lang']) if (src.has(k)) out.searchParams.set(k, src.get(k));
+  return out.toString();
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
   const origin = hostOf(req.headers.origin ?? '');
@@ -96,7 +109,8 @@ export default async function handler(req, res) {
     if (!(await underLimit(app, email))) {
       return res.status(429).json({ error: 'Too many sign-in links were sent to this email. Wait an hour, then try again.' });
     }
-    const link = await getAuth(app).generateSignInWithEmailLink(email, { url: url.toString(), handleCodeInApp: true });
+    const fbLink = await getAuth(app).generateSignInWithEmailLink(email, { url: url.toString(), handleCodeInApp: true });
+    const link = directLink(fbLink, url.toString());
     const { subject, text, html } = signInEmail({ link, email, facilitator });
     const replyTo = process.env.MAIL_REPLY_TO;
     const sent = await fetch(MAILTRAP, {

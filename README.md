@@ -86,7 +86,7 @@ npm run e2e:share           # shared facilitator canvases (two browsers)
 
 ## Sign-in emails (Mailtrap)
 
-Sign-in link emails use our own template, sent from our domain through Mailtrap by `api/send-link.js` (a Vercel function). Firebase still creates the link, so signing in works the same. Edit the wording in `api/_sign-in-email.js`. Until this is set up (and in local dev), the app falls back to Firebase's built-in email.
+Sign-in link emails use our own template, sent from our domain through Mailtrap by `api/send-link.js` (a Vercel function). Firebase still creates the sign-in codes, but the link goes straight to canvas.womenfacilitating.com (no firebaseapp.com page in between). Edit the wording in `api/_sign-in-email.js`. Until this is set up (and in local dev), the app falls back to Firebase's built-in email.
 
 1. In Mailtrap, Sending Domains > add `womenfacilitating.com`, and add the DNS records it shows (SPF, DKIM, DMARC) at the domain's DNS provider. Wait until it shows verified.
 2. Mailtrap > API Tokens > create a token with access to that domain.
