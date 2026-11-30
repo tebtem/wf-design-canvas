@@ -33,4 +33,9 @@ for (const code of codes) {
 }
 if (codes.size) await db.ref().update(updates);
 console.log(`Deleted ${codes.size} expired workshop${codes.size === 1 ? '' : 's'}.`);
+
+// Sign-in email rate limits (api/send-link.js) only matter for an hour.
+const throttles = (await db.ref('mailThrottle').orderByChild('start').endAt(now - 60 * 60 * 1000).once('value')).val() ?? {};
+const stale = Object.keys(throttles);
+if (stale.length) await db.ref('mailThrottle').update(Object.fromEntries(stale.map((k) => [k, null])));
 process.exit(0);
