@@ -1,20 +1,52 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { RichView } from './RichView';
 import { richToText, toRichHtml } from './richText';
+import { flushTeam } from '../account/session';
 
 // The editor downloads the first time someone heads for a note (hover, focus or click), then stays cached.
 export const loadEditor = () => import('./RichText');
 const RichText = lazy(loadEditor);
 
-/** If the editor ever fails to load or crashes, show the text instead of breaking the page. */
+/**
+ * If the editor ever fails to load or crashes, show the text instead of breaking the page. The usual
+ * cause is a site update while the page was open: the old editor file is gone, so only a reload helps.
+ */
 class EditorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
   render() {
-    return this.state.failed ? this.props.fallback : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    return (
+      <>
+        {this.props.fallback}
+        <EditorFailed />
+      </>
+    );
   }
+}
+
+function EditorFailed() {
+  const button = useRef<HTMLButtonElement>(null);
+  // The note the person was heading into is gone, so focus goes to the way out.
+  useEffect(() => button.current?.focus(), []);
+  return (
+    <div className="rich-note__failed no-print" role="alert">
+      <p>This note can't be edited until you reload the page. The site may have been updated since you opened it.</p>
+      <button
+        ref={button}
+        type="button"
+        className="btn btn--small"
+        onClick={async () => {
+          await flushTeam().catch(() => {});
+          window.location.reload();
+        }}
+      >
+        Reload page
+      </button>
+    </div>
+  );
 }
 
 interface Props {

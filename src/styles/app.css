@@ -1540,3 +1540,14 @@ div.sticky__text {
 .outline__changed {
   margin: 0 0 12px;
 }
+/* Shown in a note when the editor could not load (usually a site update while the page was open). */
+.rich-note__failed {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding-left: 8px;
+  border-left: 3px solid var(--danger);
+}
+.rich-note__failed p {
+  margin: 0 0 6px;
+}
