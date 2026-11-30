@@ -11,9 +11,7 @@
 // VITE_FIREBASE_DATABASE_URL). Without a database URL the limit is skipped.
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { getDatabase } from 'firebase-admin/database';
+import { dbGet, dbSet, signInLink } from './_google.js';
 import { signInEmail } from './_sign-in-email.js';
 
 const require = createRequire(import.meta.url);
@@ -38,25 +36,16 @@ const hostOf = (url) => {
 const isAllowedHostEmail = (email) =>
   allowlist.emails.includes(email) || allowlist.domains.includes(email.split('@')[1] ?? '');
 
-function admin() {
-  if (getApps().length) return getApps()[0];
-  const databaseURL = process.env.FIREBASE_DATABASE_URL || process.env.VITE_FIREBASE_DATABASE_URL;
-  return initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)), databaseURL });
-}
-
 /** True if this email may get another link now. Counts per email (hashed, so no address is stored). */
-async function underLimit(app, email) {
-  if (!app.options.databaseURL) return true;
-  const key = createHash('sha256').update(email).digest('hex');
+async function underLimit(sa, email) {
+  const key = `mailThrottle/${createHash('sha256').update(email).digest('hex')}`;
   const now = Date.now();
-  const { committed } = await getDatabase(app)
-    .ref(`mailThrottle/${key}`)
-    .transaction((cur) => {
-      if (!cur || now - cur.start > WINDOW_MS) return { start: now, count: 1 };
-      if (cur.count >= LIMIT) return; // abort: over the limit
-      return { start: cur.start, count: cur.count + 1 };
-    });
-  return committed;
+  const cur = await dbGet(sa, key);
+  if (cur === undefined) return true; // no database configured
+  const next = !cur || now - cur.start > WINDOW_MS ? { start: now, count: 1 } : { start: cur.start, count: cur.count + 1 };
+  if (next.count > LIMIT) return false;
+  await dbSet(sa, key, next);
+  return true;
 }
 
 /**
@@ -105,11 +94,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const app = admin();
-    if (!(await underLimit(app, email))) {
+    const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+    if (!(await underLimit(sa, email))) {
       return res.status(429).json({ error: 'Too many sign-in links were sent to this email. Wait an hour, then try again.' });
     }
-    const fbLink = await getAuth(app).generateSignInWithEmailLink(email, { url: url.toString(), handleCodeInApp: true });
+    const fbLink = await signInLink(sa, email, url.toString());
     const link = directLink(fbLink, url.toString());
     const { subject, text, html } = signInEmail({ link, email, facilitator });
     const replyTo = process.env.MAIL_REPLY_TO;
