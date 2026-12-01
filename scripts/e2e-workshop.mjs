@@ -308,7 +308,7 @@ step('end workshop works');
 async function accountSignIn(page, email, optIn = false) {
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Email', { exact: true }).fill(email);
-  if (optIn) await page.getByLabel('Email me about upcoming facilitation courses and bootcamps').check();
+  if (optIn) await page.getByLabel('Email me about upcoming facilitation design courses').check();
   await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
   await page.getByText('Check your inbox').waitFor();
   const { oobCodes } = await (await fetch(AUTH_EMU)).json();

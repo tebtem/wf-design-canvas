@@ -153,6 +153,9 @@ await check("others cannot write someone's canvases", assertFails(eve.ref('users
 await check('anonymous participants cannot save account canvases', assertFails(alice.ref('users/alice/canvases/c1').set(saved)));
 await check('unverified emails cannot save', assertFails(db('uv', { email: 'u@example.com', email_verified: false }).ref('users/uv/canvases/c1').set(saved)));
 await check('extra fields are rejected', assertFails(acct.ref('users/acct/canvases/c2').set({ ...saved, x: 1 })));
+await check('a workshop canvas saves with its workshop code', assertSucceeds(acct.ref('users/acct/canvases/c2').set({ ...saved, workshop: 'ABC234' })));
+await check('changes keep the workshop link', assertSucceeds(acct.ref('users/acct/canvases/c2').update({ state: '{}', updatedAt: TS })));
+await check('the link must be a workshop code', assertFails(acct.ref('users/acct/canvases/c3').set({ ...saved, workshop: 'not a code' })));
 await check('an account deletes everything', assertSucceeds(acct.ref('users/acct').remove()));
 
 // Facilitator canvases: unlimited, shared between approved facilitators, one editor at a time.

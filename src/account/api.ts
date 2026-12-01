@@ -2,7 +2,7 @@
  * Free accounts: up to three canvases saved online (users/<uid>/canvases/c1..c3). Loaded on demand,
  * so people who never sign in never download Firebase. Rules: database.rules.json ("users").
  */
-import { get, ref, remove, serverTimestamp, set } from 'firebase/database';
+import { get, ref, remove, serverTimestamp, set, update } from 'firebase/database';
 import type { CanvasState } from '../state/types';
 import { currentAccount, fb } from '../workshop/firebase';
 import { isAllowedHostEmail } from '../workshop/config';
@@ -25,6 +25,8 @@ export interface SavedCanvas {
   name: string;
   state: string;
   updatedAt: number;
+  /** Set when this is a workshop canvas saved to the account: the workshop code it stays linked to. */
+  workshop?: string;
 }
 
 const path = (uid: string, slot?: Slot) => `users/${uid}/canvases${slot ? `/${slot}` : ''}`;
@@ -41,16 +43,45 @@ export async function listCanvases(): Promise<SavedCanvas[]> {
   const all = (snap.val() as Record<string, Omit<SavedCanvas, 'slot'>> | null) ?? {};
   return Object.entries(all)
     .filter(([slot]) => (SLOTS as readonly string[]).includes(slot))
-    .map(([slot, c]) => ({ slot: slot as Slot, name: c.name ?? '', state: c.state, updatedAt: c.updatedAt }))
+    .map(([slot, c]) => ({
+      slot: slot as Slot,
+      name: c.name ?? '',
+      state: c.state,
+      updatedAt: c.updatedAt,
+      ...(c.workshop ? { workshop: c.workshop } : {}),
+    }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+const fields = (state: CanvasState) => ({
+  state: JSON.stringify(state),
+  name: state.details.title.trim().slice(0, 120),
+  updatedAt: serverTimestamp(),
+});
+
+/** Saves changes, keeping the canvas's workshop link (if any). */
 export async function saveCanvas(slot: Slot, state: CanvasState): Promise<void> {
-  await set(ref(fb().db, path(await uid(), slot)), {
-    state: JSON.stringify(state),
-    name: state.details.title.trim().slice(0, 120),
-    updatedAt: serverTimestamp(),
-  });
+  await update(ref(fb().db, path(await uid(), slot)), fields(state));
+}
+
+/**
+ * Saves a workshop canvas's changes, but only while the slot is still linked to that workshop (it may
+ * have been deleted or replaced from My canvases on another device). Returns false if not.
+ */
+export async function saveLinkedCanvas(slot: Slot, state: CanvasState, workshop: string): Promise<boolean> {
+  const base = path(await uid(), slot);
+  const linked = await get(ref(fb().db, `${base}/workshop`));
+  if (linked.val() !== workshop) return false;
+  await update(ref(fb().db, base), fields(state));
+  return true;
+}
+
+/**
+ * Saves a workshop canvas into a slot, replacing whatever was there, and links the slot to the
+ * workshop so its changes keep saving there, every time the person returns to the workshop.
+ */
+export async function saveWorkshopCanvas(slot: Slot, state: CanvasState, workshop: string): Promise<void> {
+  await set(ref(fb().db, path(await uid(), slot)), { ...fields(state), workshop });
 }
 
 export const deleteCanvas = async (slot: Slot) => remove(ref(fb().db, path(await uid(), slot)));

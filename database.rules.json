@@ -161,6 +161,9 @@
             "updatedAt": {
               ".validate": "newData.val() === now"
             },
+            "workshop": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{6}$/)"
+            },
             "$other": {
               ".validate": false
             }

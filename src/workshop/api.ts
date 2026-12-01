@@ -180,6 +180,18 @@ export async function fetchOwnCanvas(code: string, uid: string): Promise<string 
   return (snap?.val() as RemoteCanvas | null)?.state ?? null;
 }
 
+/** This participant's canvas in the workshop, with when it last changed. */
+export async function fetchOwnRemoteCanvas(code: string, uid: string): Promise<RemoteCanvas | null> {
+  const snap = await get(r(p(code, 'canvases', uid))).catch(() => null);
+  return (snap?.val() as RemoteCanvas | null) ?? null;
+}
+
+/** This participant's rejoin code, read once. */
+export async function fetchRejoinCode(code: string, pid: string): Promise<string | null> {
+  const snap = await get(r(p(code, 'rejoinKeys', pid))).catch(() => null);
+  return (snap?.val() as string | null) ?? null;
+}
+
 export function pushCanvas(code: string, uid: string, state: CanvasState) {
   return set(r(p(code, 'canvases', uid)), { state: JSON.stringify(state), updatedAt: serverTimestamp() });
 }

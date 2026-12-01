@@ -74,7 +74,7 @@ export default function App() {
   if (workshop?.role === 'participant') {
     return (
       <Suspense fallback={<Loading />}>
-        <ParticipantApp workshop={workshop} onLeave={leave} />
+        <ParticipantApp workshop={workshop} onLeave={leave} accountLink={accountEntry && emailLink} />
       </Suspense>
     );
   }

@@ -2,10 +2,8 @@ import { initializeApp } from 'firebase/app';
 import {
   connectAuthEmulator,
   deleteUser,
-  EmailAuthProvider,
   getAdditionalUserInfo,
   getAuth,
-  linkWithCredential,
   isSignInWithEmailLink,
   sendSignInLinkToEmail,
   signInAnonymously,
@@ -101,8 +99,9 @@ export const isHostLink = (url: string) => isSignInWithEmailLink(fb().auth, url)
 
 /**
  * Finishes signing in from the emailed link. The email is remembered on the device that asked for the
- * link. Someone in a workshop on this device keeps their participant identity: it is upgraded to the
- * account rather than replaced (unless that email already has an account).
+ * link. This replaces any anonymous workshop sign-in on this device (linking it to the account is not
+ * attempted: when the email already has an account, the failed link uses up the one-time code). A
+ * participant in a workshop keeps their place through their rejoin code (see ParticipantApp).
  */
 export async function completeHostSignIn(url: string, email = pendingHostEmail()): Promise<string> {
   if (!email) throw new HostSignInError('Confirm your email to finish signing in.');
@@ -112,21 +111,8 @@ export async function completeHostSignIn(url: string, email = pendingHostEmail()
   // New account (counted as account-created) or a returning sign-in (account-signed-in).
   let isNew = false;
   try {
-    const anon = auth.currentUser?.isAnonymous ? auth.currentUser : null;
-    if (anon) {
-      try {
-        await linkWithCredential(anon, EmailAuthProvider.credentialWithLink(e, url));
-        isNew = true; // an email was added to someone who had none: a brand-new account
-      } catch (err) {
-        const code = (err as { code?: string }).code ?? '';
-        if (!code.includes('already-in-use')) throw err;
-        const cred = await signInWithEmailLink(auth, e, url);
-        isNew = getAdditionalUserInfo(cred)?.isNewUser ?? false;
-      }
-    } else {
-      const cred = await signInWithEmailLink(auth, e, url);
-      isNew = getAdditionalUserInfo(cred)?.isNewUser ?? false;
-    }
+    const cred = await signInWithEmailLink(auth, e, url);
+    isNew = getAdditionalUserInfo(cred)?.isNewUser ?? false;
   } catch {
     throw new HostSignInError('That sign-in link has expired or was already used. Request a new one.');
   }

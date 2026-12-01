@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CanvasProvider, useCanvas } from '../state/CanvasContext';
 import { Toolbar } from '../components/Toolbar';
 import { Footer } from '../components/Footer';
 import { CanvasBody } from '../components/CanvasBody';
 import { BackIcon } from '../components/Icons';
 import {
-  fetchOwnCanvas,
+  fetchOwnRemoteCanvas,
+  fetchRejoinCode,
   pushCanvas,
+  rejoinSession,
   signIn,
   watchCanvas,
   trackPresence,
@@ -22,7 +24,24 @@ import {
   type SessionMeta,
 } from './api';
 import { formatCode, formatRejoinCode, spellCode } from './code';
-import { hasUnsent, setUnsent, workshopCanvasKey, type ActiveWorkshop } from './session';
+import { clearLinkParams, hasUnsent, setUnsent, workshopCanvasKey, type ActiveWorkshop } from './session';
+import type { Slot } from '../account/api';
+import { setActiveSlot, setUnsentAccountChanges } from '../account/session';
+import {
+  AccountMirror,
+  dismissOffer,
+  flushToAccount,
+  offerDismissed,
+  pendingSave,
+  reconcileAccountCopy,
+  replaceWithWorkshop,
+  SaveToAccountDialog,
+  saveToAccount,
+  setPendingSave,
+  UnlinkedError,
+  type AccountLink,
+  type DialogMode,
+} from './WorkshopAccount';
 import { parseState, readState, saveState } from '../state/persist';
 import { CanvasView, CommentList, Gallery, useAnnouncer } from './ui';
 import { cellLabel, clampStep, LAST_STEP, REVEAL_STEPS, STEP_ANCHORS } from '../state/cells';
@@ -58,9 +77,21 @@ function CanvasSync({ code, uid, active, onResult }: { code: string; uid: string
 interface Props {
   workshop: ActiveWorkshop;
   onLeave: (copyToPersonal?: boolean) => void;
+  /** Opened from an emailed account sign-in link (asked for from this workshop). */
+  accountLink?: boolean;
 }
 
-export default function ParticipantApp({ workshop, onLeave }: Props) {
+const accountReason = (err: unknown) => {
+  const e = err as Error;
+  if (e?.name === 'HostSignInError') return e.message;
+  if (e?.name === 'UnlinkedError') {
+    return 'This canvas was removed from your account on another device. Save it to your account again to keep it there.';
+  }
+  console.error('Saving to the account failed', err);
+  return 'The canvas could not be saved to your account. Check your internet connection and try again.';
+};
+
+export default function ParticipantApp({ workshop, onLeave, accountLink = false }: Props) {
   const { code, uid, name = '' } = workshop;
   const [ready, setReady] = useState(false);
   // The canvas mounts once this device has the newest copy (or knows it is offline).
@@ -83,6 +114,14 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
   const [commentToasts, setCommentToasts] = useState<Comment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const returnFocus = useRef<string | null>(null);
+  // Free account: whether this canvas is also saved there (see WorkshopAccount.tsx).
+  const [link, setLink] = useState<AccountLink | null>(null);
+  const [offerHidden, setOfferHidden] = useState(() => offerDismissed(code));
+  const [acctDialog, setAcctDialog] = useState<DialogMode | null>(null);
+  const [acctError, setAcctError] = useState('');
+  const [acctBusy, setAcctBusy] = useState(false);
+  /** What to do once the canvas is saved to the account (leaving and opening it). */
+  const afterSave = useRef<((slot: Slot) => void) | null>(null);
 
   const ended = meta === null;
   const canView = Boolean(meta?.canView);
@@ -108,11 +147,14 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
     let live = true;
     signIn().then(
       async () => {
+        const remote = await fetchOwnRemoteCanvas(code, uid);
         if (!hasUnsent(code)) {
-          const remote = parseState(await fetchOwnCanvas(code, uid).catch(() => null));
-          if (remote) saveState(remote, workshopCanvasKey(code));
+          const s = parseState(remote?.state ?? null);
+          if (s) saveState(s, workshopCanvasKey(code));
         }
+        const acct = await reconcileAccountCopy(code, remote).catch(() => null);
         if (!live) return;
+        setLink(acct);
         setLoaded(true);
         setReady(true);
       },
@@ -258,6 +300,143 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
     window.scrollTo(0, 0);
   };
 
+  // ---------- Saving to a free account ----------
+  const linked = (slot: Slot) => {
+    setLink((l) => ({ email: l?.email ?? '', slot }));
+    setPendingSave(code, false);
+    announce('Saved to your account. Your changes now save there too.');
+  };
+
+  const unlinked = useCallback(() => {
+    setLink((l) => (l ? { ...l, slot: null } : l));
+    setAcctError(accountReason(new UnlinkedError()));
+  }, []);
+
+  /** Saves to a free slot, or asks which canvas to replace, or asks the person to sign in. */
+  const startSave = async (then?: (slot: Slot) => void) => {
+    if (acctBusy) return;
+    setAcctBusy(true);
+    setAcctError('');
+    try {
+      const res = await saveToAccount(code);
+      if (res.kind === 'saved') {
+        linked(res.slot);
+        then?.(res.slot);
+        return;
+      }
+      afterSave.current = then ?? null;
+      if (res.kind === 'full') setAcctDialog({ kind: 'choose', canvases: res.canvases });
+      else {
+        setLink(null);
+        setAcctDialog({ kind: 'email' });
+      }
+    } catch (err) {
+      setAcctError(accountReason(err));
+    } finally {
+      setAcctBusy(false);
+    }
+  };
+
+  const replace = async (slot: Slot) => {
+    setAcctBusy(true);
+    setAcctError('');
+    try {
+      await replaceWithWorkshop(code, slot);
+      const then = afterSave.current;
+      afterSave.current = null;
+      setAcctDialog(null);
+      linked(slot);
+      then?.(slot);
+    } catch (err) {
+      setAcctError(accountReason(err));
+    } finally {
+      setAcctBusy(false);
+    }
+  };
+
+  const sendLink = async (email: string) => {
+    setAcctBusy(true);
+    setAcctError('');
+    try {
+      setPendingSave(code, true);
+      await (await import('../account/api')).sendAccountLink(email);
+      setAcctDialog({ kind: 'sent', email: email.toLowerCase() });
+    } catch (err) {
+      setAcctError(accountReason(err));
+    } finally {
+      setAcctBusy(false);
+    }
+  };
+
+  /** Back from the emailed link: sign in, keeping this participant's place in the workshop, then save. */
+  const finishSignIn = async (confirmEmail?: string) => {
+    const a = await import('../account/api');
+    if (!a.isEmailLink(window.location.href)) return clearLinkParams();
+    setAcctBusy(true);
+    setAcctError('');
+    try {
+      const rejoin = await fetchRejoinCode(code, uid);
+      try {
+        await a.completeEmailSignIn(window.location.href, confirmEmail);
+      } catch (err) {
+        if ((err as Error).message.startsWith('Confirm')) return setAcctDialog({ kind: 'confirm' });
+        clearLinkParams();
+        setAcctError(accountReason(err));
+        return setAcctDialog({ kind: 'email' });
+      }
+      clearLinkParams();
+      setPendingSave(code, true);
+      setAcctDialog(null);
+      // Signing in changes this device's id: link it to this participant (as when returning on a new
+      // device), then reload so everything reconnects as the account.
+      if ((await signIn()) !== uid) {
+        if (rejoin) await rejoinSession(code, rejoin).catch(() => {});
+        window.location.reload();
+        return;
+      }
+      const acct = await a.currentAccount();
+      setLink({ email: acct?.email ?? '', slot: null });
+    } finally {
+      setAcctBusy(false);
+    }
+    await startSave();
+  };
+
+  const closeAcctDialog = () => {
+    if (acctDialog?.kind === 'email' || acctDialog?.kind === 'confirm') setPendingSave(code, false);
+    afterSave.current = null;
+    setAcctDialog(null);
+    setAcctError('');
+  };
+
+  // Opened from the sign-in link, or signed in after asking to save (the page reloaded): finish up.
+  const signInHandled = useRef(false);
+  useEffect(() => {
+    if (!ready || signInHandled.current) return;
+    signInHandled.current = true;
+    if (accountLink) void Promise.resolve().then(() => finishSignIn());
+    else if (link && !link.slot && pendingSave(code)) void Promise.resolve().then(() => startSave());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
+  /** Leaving with "open this canvas": make sure the account copy is current, then open it. */
+  const leaveToAccount = () => {
+    const open = async (slot: Slot) => {
+      try {
+        const s = await flushToAccount(code, slot);
+        saveState(s);
+        setActiveSlot(slot);
+        setUnsentAccountChanges(false);
+        onLeave(false);
+      } catch (err) {
+        if (err instanceof UnlinkedError) unlinked();
+        else setAcctError(accountReason(err));
+      }
+    };
+    if (link?.slot) void open(link.slot);
+    else void startSave(open);
+  };
+
   const sync: Sync = !connected ? 'offline' : pushOk ? 'ok' : 'error';
   const syncText = ended
     ? 'Not syncing: this workshop has ended.'
@@ -296,6 +475,11 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
             <p className={`ws-bar__sync ws-bar__sync--${ended ? 'error' : sync}`} role="status">
               {syncText}
             </p>
+            {link?.slot && (
+              <p className="ws-bar__meta">
+                Also saving to your account{link.email ? ` (${link.email})` : ''}. Open it anytime from My canvases.
+              </p>
+            )}
           </div>
           <div className="ws-bar__actions">
             <button
@@ -318,6 +502,11 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
                 See everyone&apos;s canvases
               </button>
             )}
+            {!link?.slot && (offerHidden || !link) && (
+              <button type="button" className="btn" disabled={acctBusy} onClick={() => void startSave()}>
+                Save to my account
+              </button>
+            )}
             <button type="button" className="btn" onClick={() => leaveRef.current?.showModal()}>
               Leave workshop
             </button>
@@ -329,6 +518,34 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
             This workshop has ended. Your canvas is still saved in this browser. Leave the workshop to go back to your
             own canvas, and choose whether to keep this one.
           </p>
+        )}
+        {acctError && !acctDialog && (
+          <p className="ws-error" role="alert">
+            {acctError}
+          </p>
+        )}
+        {link && !link.slot && !offerHidden && (
+          <div className="ws-notice">
+            <p>
+              Save this canvas to your account? You can open it from My canvases on any device, and it stays after the
+              workshop ends.
+            </p>
+            <div className="ws-toast__actions">
+              <button type="button" className="btn btn--small btn--primary" disabled={acctBusy} onClick={() => void startSave()}>
+                Save to my account
+              </button>
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => {
+                  dismissOffer(code);
+                  setOfferHidden(true);
+                }}
+              >
+                Not now
+              </button>
+            </div>
+          </div>
         )}
         <div>
           {spotlight && !ended && (
@@ -407,6 +624,7 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
           <CanvasProvider storageKey={workshopCanvasKey(code)}>
             <Toolbar />
             <CanvasSync code={code} uid={uid} active={ready && !ended} onResult={setPushOk} />
+            <AccountMirror code={code} slot={link?.slot ?? null} onUnlinked={unlinked} />
             {view.kind === 'mine' && (
               <CommentMarkersProvider comments={comments} storageKey={`${workshopCanvasKey(code)}:dismissed-comments`}>
                 <CanvasBody step={step} />
@@ -506,18 +724,36 @@ export default function ParticipantApp({ workshop, onLeave }: Props) {
         <form method="dialog" className="ws-form">
           <label className="ws-check">
             <input type="checkbox" checked={copyOnLeave} onChange={(e) => setCopyOnLeave(e.target.checked)} />
-            Copy this canvas to my personal canvas (replaces what is there now)
+            {!link
+              ? 'Copy this canvas to my personal canvas (replaces what is there now)'
+              : link.slot
+                ? 'Open this canvas when I leave (it stays saved in your account)'
+                : 'Save this canvas to my account and open it when I leave'}
           </label>
           <div className="dialog__actions">
             <button type="submit" className="btn" value="cancel">
               Cancel
             </button>
-            <button type="submit" className="btn btn--primary" value="leave" onClick={() => onLeave(copyOnLeave)}>
+            <button
+              type="submit"
+              className="btn btn--primary"
+              value="leave"
+              onClick={() => (link && copyOnLeave ? leaveToAccount() : onLeave(copyOnLeave))}
+            >
               Leave
             </button>
           </div>
         </form>
       </dialog>
+      <SaveToAccountDialog
+        mode={acctDialog}
+        error={acctError}
+        busy={acctBusy}
+        onClose={closeAcctDialog}
+        onSendLink={(email) => void sendLink(email)}
+        onConfirm={(email) => void finishSignIn(email)}
+        onReplace={(slot) => void replace(slot)}
+      />
     </>
   );
 }

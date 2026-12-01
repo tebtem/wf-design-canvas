@@ -181,6 +181,8 @@ rules = {
             "state": {".validate": "newData.isString() && newData.val().length <= 300000"},
             "name": {".validate": "newData.isString() && newData.val().length <= 120"},
             "updatedAt": {".validate": "newData.val() === now"},
+            # A workshop canvas saved to the account: the workshop code it stays linked to.
+            "workshop": {".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9]{6}$/)"},
             "$other": {".validate": False},
           },
         },
