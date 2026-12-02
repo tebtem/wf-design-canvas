@@ -1,4 +1,5 @@
 import { clampMinutes, DRAFT_IDS, MAX_DRAFTS } from './types';
+import { richToText, toRichHtml } from '../components/richText';
 import { FLOW_MAX, FLOW_ROW, flowOrder, LAST_STEP } from './cells';
 import type { BlockMinutes, CanvasDetails, CanvasState, Cell, DraftId, OutlineRow, StickyColor, TimeBlock } from './types';
 
@@ -108,11 +109,13 @@ export interface DayInfo {
  * divider's start time (or Day 1's start when none is set).
  */
 /**
- * A draft's plan as the outline copies it: order, lengths, names, breaks, days and start times.
- * Block details are left out because the outline does not show them.
+ * A draft's plan as the outline copies it: order, lengths, names, details, breaks, days and start times.
  */
 export function draftSignature(blocks: TimeBlock[], start: number): string {
-  return JSON.stringify([start, blocks.map((b) => [b.id, b.kind ?? '', b.minutes, b.label, b.isBreak ?? false, b.start ?? null])]);
+  return JSON.stringify([
+    start,
+    blocks.map((b) => [b.id, b.kind ?? '', b.minutes, b.label, b.notes ?? '', b.isBreak ?? false, b.start ?? null]),
+  ]);
 }
 
 /** True when the draft the outline came from has changed since it was brought in. */
@@ -285,10 +288,19 @@ export function reducer(state: CanvasState, action: Action): CanvasState {
       return { ...state, outline: { ...state.outline, draft: action.draft } };
 
     // Copies a draft into the outline. Notes typed in the outline stay with blocks still in the draft.
+    // A block's details fill its Activities cell when that cell is empty.
     case 'importOutline': {
       const blocks = state.drafts[action.draft].map((b) => ({ ...b }));
       const ids = new Set(blocks.map((b) => b.id));
-      const rows = Object.fromEntries(Object.entries(state.outline.rows).filter(([id]) => ids.has(id)));
+      const rows: Record<string, OutlineRow> = Object.fromEntries(
+        Object.entries(state.outline.rows).filter(([id]) => ids.has(id)),
+      );
+      for (const b of blocks) {
+        const details = b.kind === 'day' ? '' : toRichHtml(b.notes ?? '');
+        if (!richToText(details)) continue;
+        const row = rows[b.id] ?? { activities: '', moves: '' };
+        if (!richToText(toRichHtml(row.activities))) rows[b.id] = { ...row, activities: details };
+      }
       const sourceSig = draftSignature(state.drafts[action.draft], state.draftStart[action.draft]);
       return { ...state, outline: { draft: action.draft, start: state.draftStart[action.draft], rows, blocks, sourceSig } };
     }

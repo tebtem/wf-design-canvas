@@ -239,12 +239,26 @@ describe('outline keeps its own copy of a draft', () => {
     ]);
     expect(s.outline.rows).toEqual({ b1: { activities: '', moves: 'Markers' } });
     expect(draftChangedSinceImport(s)).toBe(false);
-    // Outline edits alone do not count as the draft changing; block details do not either.
+    // Outline edits alone do not count as the draft changing; block details do.
     s = reducer(s, { type: 'setOutlineMinutes', blockId: 'b1', minutes: 20 });
-    s = reducer(s, { type: 'editBlock', id: 'b1', notes: 'Details' });
     expect(draftChangedSinceImport(s)).toBe(false);
+    s = reducer(s, { type: 'editBlock', id: 'b1', notes: 'Details' });
+    expect(draftChangedSinceImport(s)).toBe(true);
+    s = reducer(s, { type: 'importOutline', draft: 'd1' });
     s = reducer(s, { type: 'setDraftStart', draftId: 'd1', start: 480 });
     expect(draftChangedSinceImport(s)).toBe(true);
+  });
+
+  it('copies block details into empty Activities cells', () => {
+    let s = reducer(initialState(), { type: 'addBlock', draftId: 'd1', id: 'b1', minutes: 30 });
+    s = reducer(s, { type: 'addBlock', draftId: 'd1', id: 'b2', minutes: 30 });
+    s = reducer(s, { type: 'editBlock', id: 'b1', notes: '• Welcome\n• Agenda' });
+    s = reducer(s, { type: 'editBlock', id: 'b2', notes: 'Pairs <share>' });
+    s = reducer(s, { type: 'setOutlineRow', blockId: 'b2', field: 'activities', value: '<p>Mine</p>' });
+    s = reducer(s, { type: 'importOutline', draft: 'd1' });
+    expect(s.outline.rows.b1.activities).toBe('<ul><li><p>Welcome</p></li><li><p>Agenda</p></li></ul>');
+    // Text already typed in the outline is kept.
+    expect(s.outline.rows.b2.activities).toBe('<p>Mine</p>');
   });
 
   it('gives older canvases a copy of their draft so they look the same', async () => {
