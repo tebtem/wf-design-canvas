@@ -54,7 +54,19 @@
   .canvas {
     border: 0;
     background: var(--white);
-    zoom: 0.8; /* fits more on each sheet while staying readable */
+  }
+  /* Scaled to fit more on each sheet while staying readable. The outline is scaled inside its
+     cells instead: zooming a box that splits across pages leaves gaps at the bottom of sheets. */
+  .canvas-header,
+  .band:not(.band--outline),
+  .print-footer {
+    zoom: 0.8;
+  }
+  .band--outline .band__title,
+  .outline__head > *,
+  .outline__table th,
+  .outline__table td > * {
+    zoom: 0.8;
   }
   .canvas-body,
   .canvas-body--canvas {
@@ -197,6 +209,34 @@
   /* A multi-day outline may run over several pages, with each day starting a new page. */
   .band--outline {
     break-inside: auto;
+    break-before: page; /* start on a fresh sheet, never as a stub under Flow or Ideation */
+  }
+  .outline__head {
+    margin-bottom: 6px;
+    break-after: avoid;
+  }
+  /* Tighter rows on paper so more of the run of show fits on each sheet. */
+  .outline__table th,
+  .outline__table td {
+    padding: 4px 8px;
+  }
+  .outline__table thead {
+    display: table-header-group; /* repeat column headings on every page */
+  }
+  .outline__rich {
+    min-height: 0;
+    padding: 0 2px;
+    border: 0;
+    line-height: 1.3;
+  }
+  .outline__rich > * + * {
+    margin-top: 1px;
+  }
+  .outline__table .time-field {
+    min-height: 0;
+  }
+  .outline__name {
+    padding: 0 2px;
   }
   .outline__daygroup + .outline__daygroup {
     break-before: page;
