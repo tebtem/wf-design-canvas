@@ -1229,9 +1229,23 @@ button {
   margin-left: auto;
   display: flex;
 }
-.draft__add-day {
-  align-self: flex-start;
+.draft__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: 10px;
+}
+.add-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.add-block__menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 /* ---------- Session Outline ---------- */

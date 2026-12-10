@@ -7,6 +7,7 @@ import { DayDivider } from './DayDivider';
 import { PlusIcon } from '../Icons';
 import { DRAFT_NAMES, hhmm, type DraftId, type TimeBlock } from '../../state/types';
 import { TimeBlockCard } from './TimeBlockCard';
+import { AddBlockMenu } from './AddBlockMenu';
 import { TimeField } from '../TimeField';
 import { XIcon } from '../Icons';
 import { draftDroppableId, type DragData } from './dnd';
@@ -108,13 +109,18 @@ export function DraftColumn({ draftId, blocks, announce, onRemove, footer, onAdd
         </ol>
       </SortableContext>
       {blocks.length === 0 && (
-        <p className="draft__empty no-print">Drag blocks here from the Time Block Bank, or use its Add buttons.</p>
+        <p className="draft__empty no-print">Drag blocks here from the Time Block Bank, or use Add block below.</p>
       )}
-      {onAddDay && blocks.length > 0 && (
-        <button type="button" className="btn btn--small draft__add-day no-print" onClick={onAddDay}>
-          <PlusIcon />
-          Add next day
-        </button>
+      {!readOnly && (
+        <div className="draft__actions no-print">
+          <AddBlockMenu draftId={draftId} announce={announce} />
+          {onAddDay && blocks.length > 0 && (
+            <button type="button" className="btn btn--small" onClick={onAddDay}>
+              <PlusIcon />
+              Add next day
+            </button>
+          )}
+        </div>
       )}
       {footer}
     </div>
