@@ -14,7 +14,7 @@ const done = () => {
     return false;
   }
 };
-const remember = (value: 'joined' | 'dismissed') => {
+export const rememberWaitlist = (value: 'joined' | 'dismissed') => {
   try {
     window.localStorage.setItem(KEY, value);
   } catch {
@@ -42,7 +42,7 @@ export function WaitlistCard() {
   }, []);
 
   const close = () => {
-    if (status !== 'joined') remember('dismissed');
+    if (status !== 'joined') rememberWaitlist('dismissed');
     setOpen(false);
   };
 
@@ -65,7 +65,7 @@ export function WaitlistCard() {
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Could not join the waitlist right now. Please try again later.');
-      remember('joined');
+      rememberWaitlist('joined');
       setStatus('joined');
       track('waitlist-joined');
     } catch (err) {

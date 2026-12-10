@@ -6,6 +6,7 @@ import { Footer } from './components/Footer';
 import { CanvasBody } from './components/CanvasBody';
 import { WorkshopDialog } from './components/WorkshopDialog';
 import { BackupReminder } from './components/BackupReminder';
+import { SectionHintsContext } from './components/SectionHint';
 import { WaitlistCard } from './components/WaitlistCard';
 import { AccountSync } from './account/AccountSync';
 import { AccountDialog } from './account/AccountDialog';
@@ -95,7 +96,9 @@ export default function App() {
           <AccountDialog emailLink={accountEntry && emailLink} />
         </>
       )}
-      <CanvasBody guided />
+      <SectionHintsContext.Provider value>
+        <CanvasBody guided />
+      </SectionHintsContext.Provider>
       <Footer />
       <section className="ws-toasts no-print" aria-label="Notifications">
         <BackupReminder accounts={workshopsEnabled} />
