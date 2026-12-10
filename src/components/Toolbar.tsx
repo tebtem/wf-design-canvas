@@ -134,7 +134,7 @@ export function Toolbar({ onWorkshop, guided = false, accounts = false }: Toolba
           rel="noopener noreferrer"
           onClick={() => track('learn-clicked', { from: 'learn-button' })}
         >
-          Learn<span className="sr-only"> about facilitation design (opens in a new tab)</span>
+          Learn the method<span className="sr-only"> in the mini course (opens in a new tab)</span>
           <ExternalIcon />
         </a>
         <div className="more" ref={moreRef} onBlur={onMoreBlur}>
