@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, type PointerEvent as ReactPointerEvent, useContext, useEffect, useId, useRef, useState } from 'react';
 import { track } from '../analytics';
 import { LEARN_URL } from './Footer';
 import { ExternalIcon } from './Icons';
@@ -23,7 +23,11 @@ export const SectionHintsContext = createContext(false);
 export function SectionHint({ section }: { section: string }) {
   const enabled = useContext(SectionHintsContext);
   const module = MODULES[section];
-  const [open, setOpen] = useState(false);
+  // "hover" closes when the pointer leaves; "pinned" (click or keyboard) stays until dismissed.
+  const [mode, setMode] = useState<'closed' | 'hover' | 'pinned'>('closed');
+  const open = mode !== 'closed';
+  const setOpen = (v: boolean) => setMode(v ? 'pinned' : 'closed');
+  const timer = useRef<number | undefined>(undefined);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -52,10 +56,29 @@ export function SectionHint({ section }: { section: string }) {
     };
   }, [open]);
 
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // Short delays so the box does not flash open while the pointer passes by,
+  // and stays open long enough to move onto it and use the link.
+  const hoverIn = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    window.clearTimeout(timer.current);
+    if (mode !== 'closed') return;
+    timer.current = window.setTimeout(() => {
+      setMode('hover');
+      track('hint-opened', { section, via: 'hover' });
+    }, 250);
+  };
+  const hoverOut = (e: ReactPointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setMode((m) => (m === 'hover' ? 'closed' : m)), 400);
+  };
+
   if (!enabled || !module) return null;
 
   return (
-    <div className="hint no-print" ref={wrap}>
+    <div className="hint no-print" ref={wrap} onPointerEnter={hoverIn} onPointerLeave={hoverOut}>
       <button
         ref={btn}
         type="button"
@@ -64,8 +87,10 @@ export function SectionHint({ section }: { section: string }) {
         aria-controls={id}
         aria-label={`Help with ${section}`}
         onClick={() => {
-          if (!open) track('hint-opened', { section });
-          setOpen(!open);
+          window.clearTimeout(timer.current);
+          // A click while hover-open keeps it open; a second click closes it.
+          if (mode === 'closed') track('hint-opened', { section, via: 'click' });
+          setOpen(mode !== 'pinned');
         }}
       >
         ?

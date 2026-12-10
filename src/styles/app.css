@@ -1611,3 +1611,12 @@ div.sticky__text {
     width: auto;
   }
 }
+/* Invisible bridge over the gap, so moving from the ? onto the box keeps it open. */
+.hint__pop::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -10px;
+  height: 10px;
+}
