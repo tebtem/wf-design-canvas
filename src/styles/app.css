@@ -1540,3 +1540,74 @@ div.sticky__text {
 .outline__changed {
   margin: 0 0 12px;
 }
+
+/* ---------- Section "?" hints pointing to the mini course ---------- */
+.band__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.band__head .band__title {
+  margin-bottom: 0;
+}
+.hint {
+  position: relative;
+  /* Line up with the first line of the heading. */
+  margin-top: 0.15em;
+}
+.hint__btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--navy);
+  font: inherit;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.hint__btn:hover,
+.hint__btn[aria-expanded='true'] {
+  background: var(--brand-pink);
+}
+.hint__btn:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.hint__pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  width: min(300px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 2px solid var(--navy);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--navy);
+  box-shadow: 0 6px 20px rgb(22 27 66 / 0.18);
+}
+.hint__pop[hidden] {
+  display: none;
+}
+.hint__pop p {
+  margin: 0 0 10px;
+}
+@media (max-width: 600px) {
+  .hint {
+    position: static;
+  }
+  .band__head {
+    position: relative;
+  }
+  .hint__pop {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+}

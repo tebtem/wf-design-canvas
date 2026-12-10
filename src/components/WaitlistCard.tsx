@@ -14,7 +14,7 @@ const done = () => {
     return false;
   }
 };
-const remember = (value: 'joined' | 'dismissed') => {
+export const rememberWaitlist = (value: 'joined' | 'dismissed') => {
   try {
     window.localStorage.setItem(KEY, value);
   } catch {
@@ -22,7 +22,7 @@ const remember = (value: 'joined' | 'dismissed') => {
   }
 };
 
-/** Corner card inviting people to the course and bootcamp waitlist (MailerLite "Canvas" group). */
+/** Corner card inviting people to the programs waitlist (MailerLite "Canvas" group). */
 export function WaitlistCard() {
   const uid = useId();
   const [open, setOpen] = useState(false);
@@ -42,7 +42,7 @@ export function WaitlistCard() {
   }, []);
 
   const close = () => {
-    if (status !== 'joined') remember('dismissed');
+    if (status !== 'joined') rememberWaitlist('dismissed');
     setOpen(false);
   };
 
@@ -65,7 +65,7 @@ export function WaitlistCard() {
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Could not join the waitlist right now. Please try again later.');
-      remember('joined');
+      rememberWaitlist('joined');
       setStatus('joined');
       track('waitlist-joined');
     } catch (err) {
@@ -119,7 +119,7 @@ export function WaitlistCard() {
             </p>
           )}
           <p id={`${uid}-note`} className="ws-hint">
-            Hear first about our facilitation design course and bootcamp. Unsubscribe anytime.{' '}
+            Hear first about our facilitation design programs. Unsubscribe anytime.{' '}
             <a href="./privacy.html" target="_blank" rel="noopener">
               Privacy notice<span className="sr-only"> (opens in a new tab)</span>
             </a>

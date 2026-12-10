@@ -8,6 +8,7 @@ import { isAllowedHostEmail } from '../workshop/config';
 import type { Slot } from './api';
 import type { TeamCanvas } from './team';
 import { ACCOUNT_READY_EVENT, SIGNED_IN_EVENT } from './AccountSync';
+import { rememberWaitlist } from '../components/WaitlistCard';
 import {
   activeSlot,
   announceAccountChange,
@@ -120,6 +121,8 @@ export function AccountDialog({ emailLink = false }: { emailLink?: boolean }) {
       await a.subscribeToUpdates(signedIn);
       setPendingOptIn(false);
       track('updates-opt-in');
+      // Already on the list, so the waitlist card has nothing to offer.
+      rememberWaitlist('joined');
     }
     announceAccountChange();
     // List the canvases once the one on screen has moved into the account.
@@ -414,7 +417,7 @@ export function AccountDialog({ emailLink = false }: { emailLink?: boolean }) {
           {view.kind === 'signedOut' && (
             <label className="ws-check">
               <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
-              Email me about upcoming facilitation design courses
+              Hear first about our facilitation design programs
             </label>
           )}
           <p className="ws-hint">
