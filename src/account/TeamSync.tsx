@@ -101,8 +101,20 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
         setServerOffset(o);
       });
       let prevHolder: string | null | undefined;
+      // A dropped connection makes the database remove this person's lock and presence, even if
+      // they are back a moment later. Put them back, so others keep seeing who is here and editing.
+      const rejoin = () => void t.joinPresence(id).catch(() => {});
+      const retake = () =>
+        void t.takeLock(id, offset.current).then((ok) => {
+          if (ok) lastActive.current = Date.now();
+        });
       const onLock = (l: Lock | null) => {
         setLock(l);
+        setNow(Date.now());
+        if (!l && prevHolder === acct.uid && editingRef.current && !released.current) {
+          retake();
+          return;
+        }
         // Tell screen reader users when the editor changes.
         const holder = l?.uid ?? null;
         const prev = prevHolder;
@@ -144,13 +156,27 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
           // Removed by the owner: this canvas is no longer yours to open.
           if (owner && owner !== acct.uid && !m.includes(acct.email)) onGone();
         },
-        onPresence: (p) => live && setPeople(p),
+        onPresence: (p) => {
+          if (!live) return;
+          setPeople(p);
+          if (!p.some((x) => x.uid === acct.uid)) rejoin();
+        },
         onGone: () => live && onGone(),
       });
-      void t.joinPresence(id).catch(() => {});
+      let wasConnected = true;
+      const offConnected = t.watchConnected((c) => {
+        if (!live) return;
+        if (c && !wasConnected) {
+          rejoin();
+          if (editingRef.current && !released.current) retake();
+        }
+        wasConnected = c;
+      });
+      rejoin();
       stop = () => {
         offOffset();
         offWatch();
+        offConnected();
       };
     })();
     return () => {

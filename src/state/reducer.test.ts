@@ -297,8 +297,13 @@ describe('clock times', () => {
     const { parseClock, hhmm } = await import('./types');
     expect(['9', '9:30', '09.30', '930', '1415', '0:05'].map(parseClock)).toEqual([540, 570, 570, 570, 855, 5]);
     expect(['', 'abc', '25:00', '9:75', '12345'].map(parseClock)).toEqual([null, null, null, null, null]);
-    expect(hhmm(75)).toBe('01:15');
-    expect(hhmm(1440 + 30)).toBe('00:30');
+    expect(hhmm(75)).toBe('1:15 AM');
+    expect(hhmm(870)).toBe('2:30 PM');
+    expect(hhmm(0)).toBe('12:00 AM');
+    expect(hhmm(720)).toBe('12:00 PM');
+    expect(['9:30 AM', '2:15 pm', '2p', '930am', '12am', '12:30 PM', '1:15 AM'].map(parseClock)).toEqual([570, 855, 840, 570, 0, 750, 75]);
+    expect(['13pm', '0am'].map(parseClock)).toEqual([null, null]);
+    expect(hhmm(1440 + 30)).toBe('12:30 AM');
   });
 
   it('stores the session start time', () => {

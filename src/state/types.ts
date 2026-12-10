@@ -117,21 +117,32 @@ export const DRAFT_NAMES: Record<DraftId, string> = {
 
 export const STICKY_COLORS: StickyColor[] = ['yellow', 'pink', 'orange', 'blue'];
 
-/** 75 -> "01:15". Times past midnight wrap around. */
+/** Where new drafts and outlines start: 9:00 AM, in minutes after midnight. */
+export const DEFAULT_START = 540;
+
+/** 75 -> "1:15 AM", 870 -> "2:30 PM". Times past midnight wrap around. */
 export const hhmm = (min: number) => {
   const m = ((Math.round(min) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const h = Math.floor(m / 60);
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
 /**
- * Reads a typed clock time: "9", "9:30", "09.30", "930", "1415". Returns minutes after midnight,
- * or null if it is not a time.
+ * Reads a typed clock time: "9", "9:30", "9:30 pm", "2p", "930am", "09.30", "1415". Returns minutes
+ * after midnight, or null if it is not a time. Without AM or PM, hours 0 to 23 are read as given.
  */
 export function parseClock(text: string): number | null {
-  const t = text.trim().replace(/\s+/g, '');
+  let t = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/([ap])\.?m?\.?$/, '$1')
+    .replace('.', ':');
+  const ap = t.match(/[ap]$/);
+  if (ap) t = t.slice(0, ap.index);
   let h: number;
   let m: number;
-  const sep = t.match(/^(\d{1,2})[:.h](\d{1,2})$/);
+  const sep = t.match(/^(\d{1,2})[:h](\d{1,2})$/);
   if (sep) {
     h = Number(sep[1]);
     m = Number(sep[2]);
@@ -146,5 +157,10 @@ export function parseClock(text: string): number | null {
   } else {
     return null;
   }
-  return h <= 23 && m <= 59 ? h * 60 + m : null;
+  if (m > 59) return null;
+  if (ap) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (ap[0] === 'p' ? 12 : 0);
+  }
+  return h <= 23 ? h * 60 + m : null;
 }

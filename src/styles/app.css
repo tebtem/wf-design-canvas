@@ -1229,10 +1229,14 @@ button {
   margin-left: auto;
   display: flex;
 }
-.draft__add-day {
-  align-self: flex-start;
+.draft__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
   margin-top: 10px;
 }
+
 
 /* ---------- Session Outline ---------- */
 .outline__head {
@@ -1304,7 +1308,7 @@ button {
   width: 42%;
 }
 .outline__time {
-  width: 11em;
+  width: 15em;
   font-weight: 400;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -1315,7 +1319,7 @@ button {
   gap: 4px;
 }
 .time-field {
-  width: 4.2em;
+  width: 6.2em;
   min-height: 32px;
   padding: 2px 4px;
   border: 1px solid #9aa3c7;
@@ -1333,7 +1337,7 @@ button {
 }
 .outline__start {
   display: inline-block;
-  width: 4.2em;
+  width: 6.2em;
   text-align: center;
 }
 .outline__hint {
@@ -1535,7 +1539,7 @@ div.sticky__text {
 }
 .draft__start .time-field,
 .day-divider__meta .time-field {
-  width: 4.2em;
+  width: 6.2em;
 }
 .outline__changed {
   margin: 0 0 12px;

@@ -1,4 +1,4 @@
-import { clampMinutes, DRAFT_IDS, MAX_DRAFTS } from './types';
+import { clampMinutes, DEFAULT_START, DRAFT_IDS, MAX_DRAFTS } from './types';
 import { richToText, toRichHtml } from '../components/richText';
 import { FLOW_MAX, FLOW_ROW, flowOrder, LAST_STEP } from './cells';
 import type { BlockMinutes, CanvasDetails, CanvasState, Cell, DraftId, OutlineRow, StickyColor, TimeBlock } from './types';
@@ -44,9 +44,9 @@ export const initialState = (): CanvasState => ({
   details: emptyDetails(),
   cells: {},
   drafts: { d1: [], d2: [], d3: [] },
-  draftStart: { d1: 0, d2: 0, d3: 0 },
+  draftStart: { d1: DEFAULT_START, d2: DEFAULT_START, d3: DEFAULT_START },
   draftCount: 1,
-  outline: { draft: 'd1', start: 0, rows: {}, blocks: null },
+  outline: { draft: 'd1', start: DEFAULT_START, rows: {}, blocks: null },
   flowColumns: FLOW_ROW,
   // A brand-new canvas starts guided; Clear canvas starts the guide over.
   step: 0,
