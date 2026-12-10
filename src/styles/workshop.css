@@ -869,6 +869,12 @@ html:has(.ws-toast) {
 .share-bar.is-editing .share-bar__here {
   color: var(--navy);
 }
+.share-bar__unsaved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
 .share-bar__error {
   margin: 0;
   font-size: 0.9rem;

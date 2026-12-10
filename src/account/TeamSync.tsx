@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useCanvas } from '../state/CanvasContext';
 import { parseState } from '../state/persist';
+import { downloadBackup } from '../state/backup';
 import type { CanvasState } from '../state/types';
 import type { Lock, Present } from './team';
 import { hasUnsentAccountChanges, LOCK_IDLE_MS, setTeamHandle, setUnsentAccountChanges } from './session';
@@ -11,6 +12,24 @@ const HEARTBEAT_MS = 10_000;
 
 /** "annie" for annie@example.com. */
 export const personName = (email: string) => email.split('@')[0] || email;
+
+/** A version that could not be saved, kept in this browser so it is never lost. */
+const unsavedKey = (id: string) => `wf-team-unsaved:${id}`;
+function readUnsaved(id: string): CanvasState | null {
+  try {
+    return parseState(window.localStorage.getItem(unsavedKey(id)));
+  } catch {
+    return null;
+  }
+}
+function writeUnsaved(id: string, s: CanvasState | null) {
+  try {
+    if (s) window.localStorage.setItem(unsavedKey(id), JSON.stringify(s));
+    else window.localStorage.removeItem(unsavedKey(id));
+  } catch {
+    // Storage blocked: the download button still works while the page is open.
+  }
+}
 
 const listNames = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -33,6 +52,7 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
   const [announce, setAnnounce] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState<CanvasState | null>(() => readUnsaved(id));
 
   const offset = useRef(0);
   const latest = useRef(state);
@@ -71,10 +91,12 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
         setUnsentAccountChanges(false);
       }
     } catch {
-      // Someone else is editing now: show their version.
+      // Someone else is editing now: show their version, but keep this one so it is not lost.
       pending.current = false;
       setUnsentAccountChanges(false);
-      setError('Your last change was not saved because someone else is editing now.');
+      writeUnsaved(id, s);
+      setUnsaved(s);
+      setError('');
       const raw = await t.getTeamState(id).catch(() => null);
       const theirs = parseState(raw);
       if (theirs) {
@@ -300,6 +322,30 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
           <p className="share-bar__error" role="alert">
             {error}
           </p>
+        )}
+        {unsaved && (
+          <div className="share-bar__error" role="alert">
+            <p>
+              Some of your changes were not saved because someone else was editing. Download your version to keep
+              it, then use More, Restore backup when you are editing.
+            </p>
+            <div className="share-bar__unsaved-actions">
+              <button type="button" className="btn btn--small" onClick={() => downloadBackup(unsaved)}>
+                Download your version
+              </button>
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => {
+                  if (!window.confirm('Discard your unsaved version? This cannot be undone.')) return;
+                  writeUnsaved(id, null);
+                  setUnsaved(null);
+                }}
+              >
+                Discard it
+              </button>
+            </div>
+          </div>
         )}
       </div>
       <button
