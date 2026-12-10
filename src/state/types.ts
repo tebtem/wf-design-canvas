@@ -117,6 +117,9 @@ export const DRAFT_NAMES: Record<DraftId, string> = {
 
 export const STICKY_COLORS: StickyColor[] = ['yellow', 'pink', 'orange', 'blue'];
 
+/** Where new drafts and outlines start: 9:00 AM, in minutes after midnight. */
+export const DEFAULT_START = 540;
+
 /** 75 -> "1:15 AM", 870 -> "2:30 PM". Times past midnight wrap around. */
 export const hhmm = (min: number) => {
   const m = ((Math.round(min) % 1440) + 1440) % 1440;

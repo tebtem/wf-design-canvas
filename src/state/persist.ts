@@ -1,6 +1,6 @@
 import { draftSignature, emptyDetails, initialState } from './reducer';
 import { clampStep, FLOW_MAX, FLOW_ROW, isValidFlowOrder } from './cells';
-import { clampMinutes, DRAFT_IDS, STICKY_COLORS, type CanvasDetails, type DraftId, type Outline, type CanvasState, type Cell, type TimeBlock } from './types';
+import { clampMinutes, DEFAULT_START, DRAFT_IDS, STICKY_COLORS, type CanvasDetails, type DraftId, type Outline, type CanvasState, type Cell, type TimeBlock } from './types';
 
 /** Blocks saved before notes existed get an empty notes field. */
 const migrateBlocks = (blocks: TimeBlock[] = []) =>
@@ -45,17 +45,28 @@ function migrateOutline(o: Partial<Outline> | undefined, draftCount: number, dra
   const rows = Object.fromEntries(
     Object.entries(o?.rows ?? {}).map(([id, r]) => [id, { activities: str(r?.activities), moves: str(r?.moves) }]),
   );
-  const start = typeof o?.start === 'number' && o.start >= 0 && o.start < 1440 ? Math.round(o.start) : 0;
+  const start = typeof o?.start === 'number' && o.start >= 0 && o.start < 1440 ? Math.round(o.start) : DEFAULT_START;
   const blocks = migrateOutlineBlocks(o, drafts, draft);
   const sourceSig = typeof o?.sourceSig === 'string' ? o.sourceSig : undefined;
   return { draft, start, rows, blocks, ...(sourceSig ? { sourceSig } : {}) };
 }
 
-/** Each draft's start time. Before drafts had their own, they used the outline's. */
-function migrateDraftStart(parsed: Partial<CanvasState>, outlineStart: number): Record<DraftId, number> {
-  const ok = (v: unknown) => (typeof v === 'number' && v >= 0 && v < 1440 ? Math.round(v) : outlineStart);
+/**
+ * Each draft's start time. Before drafts had their own, they used the outline's. An empty draft still
+ * at the old midnight default moves to the new 9:00 AM default.
+ */
+function migrateDraftStart(
+  parsed: Partial<CanvasState>,
+  outlineStart: number,
+  drafts: Record<DraftId, TimeBlock[]>,
+): Record<DraftId, number> {
   const saved = parsed.draftStart;
-  return { d1: ok(saved?.d1), d2: ok(saved?.d2), d3: ok(saved?.d3) };
+  const ok = (id: DraftId) => {
+    const v = saved?.[id];
+    const n = typeof v === 'number' && v >= 0 && v < 1440 ? Math.round(v) : outlineStart;
+    return n === 0 && !drafts[id].length ? DEFAULT_START : n;
+  };
+  return { d1: ok('d1'), d2: ok('d2'), d3: ok('d3') };
 }
 
 /** A saved column order, with the column count it implies; null for canvases saved before reordering. */
@@ -95,7 +106,7 @@ export function parseState(raw: string | null | undefined): CanvasState | null {
     const draftCount = Math.max(1, Math.min(3, Math.floor(saved)), d3.length ? 3 : d2.length ? 2 : 1);
     const drafts = { d1: migrateBlocks(parsed.drafts.d1), d2, d3 };
     const outline = migrateOutline(parsed.outline, draftCount, drafts);
-    const draftStart = migrateDraftStart(parsed, outline.start);
+    const draftStart = migrateDraftStart(parsed, outline.start, drafts);
     // Older canvases followed their draft, so the copy they start with matches it.
     if (outline.blocks && !outline.sourceSig && !Array.isArray(parsed.outline?.blocks)) {
       outline.sourceSig = draftSignature(drafts[outline.draft], draftStart[outline.draft]);
