@@ -22,7 +22,7 @@ const remember = (value: 'joined' | 'dismissed') => {
   }
 };
 
-/** Corner card inviting people to the course and bootcamp waitlist (MailerLite "Canvas" group). */
+/** Corner card inviting people to the programs waitlist (MailerLite "Canvas" group). */
 export function WaitlistCard() {
   const uid = useId();
   const [open, setOpen] = useState(false);
@@ -119,7 +119,7 @@ export function WaitlistCard() {
             </p>
           )}
           <p id={`${uid}-note`} className="ws-hint">
-            Hear first about our facilitation design course and bootcamp. Unsubscribe anytime.{' '}
+            Hear first about our facilitation design programs. Unsubscribe anytime.{' '}
             <a href="./privacy.html" target="_blank" rel="noopener">
               Privacy notice<span className="sr-only"> (opens in a new tab)</span>
             </a>

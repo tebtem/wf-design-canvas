@@ -414,7 +414,7 @@ export function AccountDialog({ emailLink = false }: { emailLink?: boolean }) {
           {view.kind === 'signedOut' && (
             <label className="ws-check">
               <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} />
-              Email me about upcoming facilitation design courses
+              Send me news about the next live facilitation design learning program
             </label>
           )}
           <p className="ws-hint">
