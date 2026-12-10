@@ -27,7 +27,7 @@ export function TimeField({ value, kind, label, readOnly, className = '', onComm
     const n = kind === 'clock' ? parseClock(text) : Number.parseInt(text, 10);
     if (n === null || !Number.isFinite(n)) {
       onInvalid?.(
-        kind === 'clock' ? `"${text}" is not a time. Type it like 09:30.` : `"${text}" is not a number of minutes.`,
+        kind === 'clock' ? `"${text}" is not a time. Type it like 9:30 AM.` : `"${text}" is not a number of minutes.`,
       );
       return;
     }
@@ -54,12 +54,12 @@ export function TimeField({ value, kind, label, readOnly, className = '', onComm
       aria-label={label}
       title={
         kind === 'clock'
-          ? 'Type a time like 09:30. Arrow keys change it by 5 minutes.'
+          ? 'Type a time like 9:30 AM or 2:15 PM. Arrow keys change it by 5 minutes.'
           : 'Minutes, in 5-minute steps. Arrow keys change it by 5.'
       }
       inputMode={kind === 'clock' ? 'text' : 'numeric'}
       autoComplete="off"
-      maxLength={kind === 'clock' ? 5 : 3}
+      maxLength={kind === 'clock' ? 8 : 3}
       value={typed ?? shown}
       onChange={(e) => setTyped(e.target.value)}
       onBlur={commit}

@@ -181,6 +181,11 @@ export function watchServerOffset(cb: (offset: number) => void): Unsubscribe {
   return onValue(ref(db(), '.info/serverTimeOffset'), (s) => cb((s.val() as number) ?? 0));
 }
 
+/** Calls back with true each time this device (re)connects to the database, false when it drops. */
+export function watchConnected(cb: (connected: boolean) => void): Unsubscribe {
+  return onValue(ref(db(), '.info/connected'), (s) => cb(s.val() === true));
+}
+
 export interface TeamWatch {
   onState: (raw: string) => void;
   onLock: (lock: Lock | null) => void;
