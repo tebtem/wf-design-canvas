@@ -2,12 +2,11 @@ import type { ReactNode } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { breakMinutes, schedule, totalMinutes, totalWithBreaks } from '../../state/reducer';
-import { useCanvas } from '../../state/CanvasContext';
+import { newId, useCanvas } from '../../state/CanvasContext';
 import { DayDivider } from './DayDivider';
 import { PlusIcon } from '../Icons';
 import { DRAFT_NAMES, hhmm, type DraftId, type TimeBlock } from '../../state/types';
 import { TimeBlockCard } from './TimeBlockCard';
-import { AddBlockMenu } from './AddBlockMenu';
 import { TimeField } from '../TimeField';
 import { XIcon } from '../Icons';
 import { draftDroppableId, type DragData } from './dnd';
@@ -113,7 +112,17 @@ export function DraftColumn({ draftId, blocks, announce, onRemove, footer, onAdd
       )}
       {!readOnly && (
         <div className="draft__actions no-print">
-          <AddBlockMenu draftId={draftId} announce={announce} />
+          <button
+            type="button"
+            className="btn btn--small"
+            onClick={() => {
+              dispatch({ type: 'addBlock', draftId, id: newId(), minutes: 30 });
+              announce(`30 minute block added to the end of ${DRAFT_NAMES[draftId]}. You can change its length.`);
+            }}
+          >
+            <PlusIcon />
+            Add block
+          </button>
           {onAddDay && blocks.length > 0 && (
             <button type="button" className="btn btn--small" onClick={onAddDay}>
               <PlusIcon />

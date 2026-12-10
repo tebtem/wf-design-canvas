@@ -1236,17 +1236,7 @@ button {
   gap: 8px;
   margin-top: 10px;
 }
-.add-block {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.add-block__menu {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+
 
 /* ---------- Session Outline ---------- */
 .outline__head {
