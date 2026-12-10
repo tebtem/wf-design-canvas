@@ -72,7 +72,7 @@ export function AccountSync() {
         // TeamSync loads it and keeps it live.
       } else if (isSlot(s) && remote) {
         const theirs = parseState(remote.state);
-        if (hasUnsentAccountChanges()) await api.saveCanvas(s, local).catch(() => {});
+        if (hasUnsentAccountChanges(s)) await api.saveCanvas(s, local).catch(() => {});
         else if (theirs && remote.state !== JSON.stringify(local)) {
           loaded.current = theirs;
           dispatch({ type: 'load', state: theirs });
@@ -123,7 +123,7 @@ export function AccountSync() {
     const target = slot.current;
     if (!ready.current || !isSlot(target)) return;
     if (loaded.current === state) return; // just loaded from the account; nothing new to save
-    setUnsentAccountChanges(true);
+    setUnsentAccountChanges(true, target);
     const t = window.setTimeout(async () => {
       if (slot.current !== target) return; // switched to another canvas meanwhile
       const api = await import('./api');

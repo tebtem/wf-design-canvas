@@ -4,7 +4,7 @@ import { parseState } from '../state/persist';
 import { downloadBackup } from '../state/backup';
 import type { CanvasState } from '../state/types';
 import type { Lock, Present } from './team';
-import { hasUnsentAccountChanges, LOCK_IDLE_MS, setTeamHandle, setUnsentAccountChanges } from './session';
+import { hasUnsentAccountChanges, LOCK_IDLE_MS, setTeamHandle, setUnsentAccountChanges, teamKey } from './session';
 
 // Firebase code loads on demand, like the rest of the account code.
 const team = () => import('./team');
@@ -28,6 +28,31 @@ function writeUnsaved(id: string, s: CanvasState | null) {
     else window.localStorage.removeItem(unsavedKey(id));
   } catch {
     // Storage blocked: the download button still works while the page is open.
+  }
+}
+
+/**
+ * A fingerprint of the last version this browser saw saved online, so changes made here while
+ * offline are only sent if nobody else saved in the meantime.
+ */
+const baseKey = (id: string) => `wf-team-base:${id}`;
+const fingerprint = (text: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+};
+function setBase(id: string, raw: string) {
+  try {
+    window.localStorage.setItem(baseKey(id), fingerprint(raw));
+  } catch {
+    // Storage blocked.
+  }
+}
+function isBase(id: string, raw: string) {
+  try {
+    return window.localStorage.getItem(baseKey(id)) === fingerprint(raw);
+  } catch {
+    return false;
   }
 }
 
@@ -86,6 +111,7 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
     const s = latest.current;
     try {
       await t.saveTeamState(id, s, editingRef.current);
+      setBase(id, JSON.stringify(s));
       if (latest.current === s) {
         pending.current = false;
         setUnsentAccountChanges(false);
@@ -158,17 +184,32 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
           if (!live) return;
           const first = firstSnapshot.current;
           firstSnapshot.current = false;
-          if (first && hasUnsentAccountChanges()) {
-            // Changes made here while offline: send them (refused if someone else is editing).
-            pending.current = true;
-            void saveNow();
+          const mine = JSON.stringify(latest.current);
+          if (first && hasUnsentAccountChanges(teamKey(id)) && raw !== mine) {
+            setUnsentAccountChanges(false);
+            if (isBase(id, raw)) {
+              // Changes made here while offline, and nobody saved since: send them.
+              pending.current = true;
+              void saveNow();
+            } else {
+              // Someone else saved since: show theirs, and keep this version to download.
+              writeUnsaved(id, latest.current);
+              setUnsaved(latest.current);
+              const theirs = parseState(raw);
+              if (theirs) {
+                fromRemote.current = theirs;
+                dispatch({ type: 'load', state: theirs });
+              }
+              setBase(id, raw);
+            }
           } else if (raw !== JSON.stringify(latest.current) && !editingRef.current && !pending.current) {
             const next = parseState(raw);
             if (next) {
               fromRemote.current = next;
               dispatch({ type: 'load', state: next });
             }
-          }
+            setBase(id, raw);
+          } else if (raw === mine) setBase(id, raw);
           setLoaded(true);
         },
         onLock: (l) => live && onLock(l),
@@ -215,7 +256,7 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
   useEffect(() => {
     if (!loaded || viewOnly || fromRemote.current === state) return;
     pending.current = true;
-    setUnsentAccountChanges(true);
+    setUnsentAccountChanges(true, teamKey(id));
     const t = window.setTimeout(() => void saveNow(), shared ? 600 : 1500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
