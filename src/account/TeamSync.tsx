@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useCanvas } from '../state/CanvasContext';
 import { parseState } from '../state/persist';
+import { downloadBackup } from '../state/backup';
 import type { CanvasState } from '../state/types';
 import type { Lock, Present } from './team';
-import { hasUnsentAccountChanges, LOCK_IDLE_MS, setTeamHandle, setUnsentAccountChanges } from './session';
+import { hasUnsentAccountChanges, LOCK_IDLE_MS, setTeamHandle, setUnsentAccountChanges, teamKey } from './session';
 
 // Firebase code loads on demand, like the rest of the account code.
 const team = () => import('./team');
@@ -11,6 +12,49 @@ const HEARTBEAT_MS = 10_000;
 
 /** "annie" for annie@example.com. */
 export const personName = (email: string) => email.split('@')[0] || email;
+
+/** A version that could not be saved, kept in this browser so it is never lost. */
+const unsavedKey = (id: string) => `wf-team-unsaved:${id}`;
+function readUnsaved(id: string): CanvasState | null {
+  try {
+    return parseState(window.localStorage.getItem(unsavedKey(id)));
+  } catch {
+    return null;
+  }
+}
+function writeUnsaved(id: string, s: CanvasState | null) {
+  try {
+    if (s) window.localStorage.setItem(unsavedKey(id), JSON.stringify(s));
+    else window.localStorage.removeItem(unsavedKey(id));
+  } catch {
+    // Storage blocked: the download button still works while the page is open.
+  }
+}
+
+/**
+ * A fingerprint of the last version this browser saw saved online, so changes made here while
+ * offline are only sent if nobody else saved in the meantime.
+ */
+const baseKey = (id: string) => `wf-team-base:${id}`;
+const fingerprint = (text: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+};
+function setBase(id: string, raw: string) {
+  try {
+    window.localStorage.setItem(baseKey(id), fingerprint(raw));
+  } catch {
+    // Storage blocked.
+  }
+}
+function isBase(id: string, raw: string) {
+  try {
+    return window.localStorage.getItem(baseKey(id)) === fingerprint(raw);
+  } catch {
+    return false;
+  }
+}
 
 const listNames = (names: string[]) =>
   names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -33,6 +77,7 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
   const [announce, setAnnounce] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState<CanvasState | null>(() => readUnsaved(id));
 
   const offset = useRef(0);
   const latest = useRef(state);
@@ -66,15 +111,18 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
     const s = latest.current;
     try {
       await t.saveTeamState(id, s, editingRef.current);
+      setBase(id, JSON.stringify(s));
       if (latest.current === s) {
         pending.current = false;
         setUnsentAccountChanges(false);
       }
     } catch {
-      // Someone else is editing now: show their version.
+      // Someone else is editing now: show their version, but keep this one so it is not lost.
       pending.current = false;
       setUnsentAccountChanges(false);
-      setError('Your last change was not saved because someone else is editing now.');
+      writeUnsaved(id, s);
+      setUnsaved(s);
+      setError('');
       const raw = await t.getTeamState(id).catch(() => null);
       const theirs = parseState(raw);
       if (theirs) {
@@ -136,17 +184,32 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
           if (!live) return;
           const first = firstSnapshot.current;
           firstSnapshot.current = false;
-          if (first && hasUnsentAccountChanges()) {
-            // Changes made here while offline: send them (refused if someone else is editing).
-            pending.current = true;
-            void saveNow();
+          const mine = JSON.stringify(latest.current);
+          if (first && hasUnsentAccountChanges(teamKey(id)) && raw !== mine) {
+            setUnsentAccountChanges(false);
+            if (isBase(id, raw)) {
+              // Changes made here while offline, and nobody saved since: send them.
+              pending.current = true;
+              void saveNow();
+            } else {
+              // Someone else saved since: show theirs, and keep this version to download.
+              writeUnsaved(id, latest.current);
+              setUnsaved(latest.current);
+              const theirs = parseState(raw);
+              if (theirs) {
+                fromRemote.current = theirs;
+                dispatch({ type: 'load', state: theirs });
+              }
+              setBase(id, raw);
+            }
           } else if (raw !== JSON.stringify(latest.current) && !editingRef.current && !pending.current) {
             const next = parseState(raw);
             if (next) {
               fromRemote.current = next;
               dispatch({ type: 'load', state: next });
             }
-          }
+            setBase(id, raw);
+          } else if (raw === mine) setBase(id, raw);
           setLoaded(true);
         },
         onLock: (l) => live && onLock(l),
@@ -193,7 +256,7 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
   useEffect(() => {
     if (!loaded || viewOnly || fromRemote.current === state) return;
     pending.current = true;
-    setUnsentAccountChanges(true);
+    setUnsentAccountChanges(true, teamKey(id));
     const t = window.setTimeout(() => void saveNow(), shared ? 600 : 1500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -300,6 +363,30 @@ export function TeamSync({ id, onGone }: { id: string; onGone: () => void }) {
           <p className="share-bar__error" role="alert">
             {error}
           </p>
+        )}
+        {unsaved && (
+          <div className="share-bar__error" role="alert">
+            <p>
+              Some of your changes were not saved because someone else was editing. Download your version to keep
+              it, then use More, Restore backup when you are editing.
+            </p>
+            <div className="share-bar__unsaved-actions">
+              <button type="button" className="btn btn--small" onClick={() => downloadBackup(unsaved)}>
+                Download your version
+              </button>
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => {
+                  if (!window.confirm('Discard your unsaved version? This cannot be undone.')) return;
+                  writeUnsaved(id, null);
+                  setUnsaved(null);
+                }}
+              >
+                Discard it
+              </button>
+            </div>
+          </div>
         )}
       </div>
       <button

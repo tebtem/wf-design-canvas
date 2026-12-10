@@ -36,8 +36,10 @@ export const setActiveSlot = (slot: CanvasKey | null) => {
   store(SLOT_KEY, slot);
   window.dispatchEvent(new Event(SLOT_EVENT));
 };
-export const hasUnsentAccountChanges = () => load(UNSENT_KEY) === '1';
-export const setUnsentAccountChanges = (v: boolean) => store(UNSENT_KEY, v ? '1' : null);
+/** Whether this browser has changes to the given canvas that were not saved online yet. */
+export const hasUnsentAccountChanges = (key: CanvasKey) => load(UNSENT_KEY) === key;
+/** Marks changes to a canvas as unsent (or, with false, as saved). Only one canvas is open at a time. */
+export const setUnsentAccountChanges = (v: boolean, key?: CanvasKey) => store(UNSENT_KEY, v && key ? key : null);
 
 /** Opens the account dialog from anywhere (toolbar, backup reminder). */
 export const OPEN_ACCOUNT_EVENT = 'wf:open-account';
